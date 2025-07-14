@@ -111,13 +111,14 @@ namespace ToDoListAppAPI
                 {
                     await dbContext.Database.OpenConnectionAsync();
                     await dbContext.Database.CloseConnectionAsync();
-                    return Results.Ok(" Conexión con la base de datos exitosa.");
+                    return Results.Ok("Conexión con la base de datos exitosa.");
                 }
                 catch (Exception ex)
                 {
-                    return Results.Problem(" Error al conectar con la base de datos: " + ex.Message);
+                    return Results.Problem("Error al conectar con la base de datos: " + ex.Message);
                 }
             });
+
 
             app.Run();
         }
