@@ -36,14 +36,9 @@ namespace ToDoListAppAPI.Repositories
 
         }
 
-        public async Task<IEnumerable<Models.Task>> GetAllTasks()
+        public async Task<Models.Task?> GetByIdAsync(int id, string userId)
         {
-            return await _context.Tasks.ToListAsync();
-        }
-
-        public async Task<Models.Task?> GetByIdAsync(int id)
-        {
-            return await _context.Tasks.FindAsync(id);
+            return await _context.Tasks.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
         }
 
         public async Task<IEnumerable<Models.Task>> GetTasksByUserIdAsync(string? userId)
@@ -54,8 +49,26 @@ namespace ToDoListAppAPI.Repositories
 
         public async Task<bool> UpdateTaskAsync(Models.Task task)
         {
-            _context.Tasks.Update(task);
-            return await _context.SaveChangesAsync() > 0;
+            try { 
+                var existingTask = await _context.Tasks.FindAsync(task.Id);
+
+                if (existingTask == null)
+                {
+                    throw new KeyNotFoundException($"Task with ID: {task.Id} not found.");
+                }
+                //updating each allowed field to avoid error with EF instance tracking
+                existingTask.Title = task.Title;
+                existingTask.Description = task.Description;
+                existingTask.Completed = task.Completed;
+                existingTask.UserId = task.UserId;
+
+                return await _context.SaveChangesAsync() > 0;
+            }
+            catch(Exception e)
+            {
+                Console.WriteLine("ERROR UPDATING: ", e.Message);
+                throw;
+            }
 
         }
     }

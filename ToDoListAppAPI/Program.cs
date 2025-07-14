@@ -6,6 +6,7 @@ using Microsoft.OpenApi.Models;
 using System.Text;
 using ToDoListAppAPI.Data;
 using ToDoListAppAPI.Models;
+using ToDoListAppAPI.Repositories;
 
 namespace ToDoListAppAPI
 {
@@ -22,7 +23,7 @@ namespace ToDoListAppAPI
             var audience = jwtSettings["Audience"];
 
             builder.Services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlServer(builder.Configuration.GetConnectionString("DatabaseConnection")));
+                options.UseSqlServer(builder.Configuration.GetConnectionString("DatabaseConnection")));
 
             builder.Services.AddIdentity<User, IdentityRole>()
             .AddEntityFrameworkStores<AppDbContext>();
@@ -77,9 +78,20 @@ namespace ToDoListAppAPI
                 }
                     });
                 });
-
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("AllowAll", builder =>
+                {
+                    builder.AllowAnyOrigin()
+                    .AllowAnyMethod()
+                    .AllowAnyHeader();
+                });
+            });
+            builder.Services.AddScoped<ITaskRepository, TaskRepository>();
+            builder.Logging.ClearProviders();
+            builder.Logging.AddConsole();
             var app = builder.Build();
-
+            
 
             if (app.Environment.IsDevelopment())
             {
@@ -88,11 +100,24 @@ namespace ToDoListAppAPI
             }
             app.UseHttpsRedirection();
 
+            app.UseCors("AllowAll");
             app.UseAuthentication();
             app.UseAuthorization();
-
             app.MapControllers();
             app.MapGet("/", () => "Hello World!");
+            app.MapGet("/ping-db", async (AppDbContext dbContext) =>
+            {
+                try
+                {
+                    await dbContext.Database.OpenConnectionAsync();
+                    await dbContext.Database.CloseConnectionAsync();
+                    return Results.Ok(" Conexión con la base de datos exitosa.");
+                }
+                catch (Exception ex)
+                {
+                    return Results.Problem(" Error al conectar con la base de datos: " + ex.Message);
+                }
+            });
 
             app.Run();
         }

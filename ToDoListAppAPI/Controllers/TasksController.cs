@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using ToDoListAppAPI.Models;
 using ToDoListAppAPI.Repositories;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
 namespace ToDoListAppAPI.Controllers
 {
@@ -19,10 +20,17 @@ namespace ToDoListAppAPI.Controllers
             _taskRepository = taskRepository;
         }
 
-        [HttpGet]
+        [HttpGet("user")]
+        [Authorize]
         public async Task<IActionResult> GetUserTasks()
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized("Cannot obtain user from token");
+            }
+
             var tasks = await _taskRepository.GetTasksByUserIdAsync(userId);
             return Ok(tasks);
         }
@@ -31,7 +39,8 @@ namespace ToDoListAppAPI.Controllers
         [Authorize]
         public async Task<IActionResult> GetTaskById(int id)
         {
-            var TaskById = await _taskRepository.GetByIdAsync(id);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var TaskById = await _taskRepository.GetByIdAsync(id,userId);
             if (TaskById == null)
             {
                 return NotFound();
@@ -50,8 +59,17 @@ namespace ToDoListAppAPI.Controllers
             }
 
             //asing UserId to task
-            task.UserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized("User ID not found in token");
+            }
+            task.Completed = false;
+            task.UserId = userId;
+
             await _taskRepository.AddTaskAsyc(task);
+
             return CreatedAtAction(nameof(GetTaskById), new { id = task.Id }, task);
 
 
@@ -60,27 +78,60 @@ namespace ToDoListAppAPI.Controllers
         [Authorize]
         public async Task<ActionResult> DeleteTaskById(int id)
         {
-            await _taskRepository.DeleteTaskAsync(id);
-            return NoContent();
+            var result = await _taskRepository.DeleteTaskAsync(id);
+            return result ? Ok(new { message = "Task deleted" }) : NotFound();
         }
 
         [HttpPut("{id}")]
         [Authorize]
-        public async Task<ActionResult<Models.Task>> UpdateTask(int id, Models.Task task)
+        public async Task<ActionResult> UpdateTask(int id,[FromBody] UpdateTaskDto taskDto)
         {
-            if (id != task.Id)
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            Console.WriteLine($"ID recibido: {id}");
+            Console.WriteLine($"UserId autenticado: {userId}");
+
+            var taskInDb = await _taskRepository.GetByIdAsync(id,userId);
+            /*if (id != taskInDb.Id)
             {
-                return BadRequest();
+                return BadRequest("ID mismatch");
+
             }
 
             if (ModelState.IsValid == false)
             {
                 return BadRequest();
+            }*/
+            
+            
+
+            if (taskInDb == null)
+            {
+                Console.WriteLine("Tarea no encontrada");   
+                return NotFound();
+            }
+            Console.WriteLine($"Tarea encontrada: {taskInDb.Title} - UserId: {taskInDb.UserId}");
+
+
+            if (taskInDb.UserId != userId)
+            {
+                return Forbid("You cannot updated others tasks");
             }
 
-            await _taskRepository.UpdateTaskAsync(task);
+            //task.UserId = userId;
 
-            return NoContent();
+            // Map fields from DTO
+            taskInDb.Title = taskDto.Title;
+            taskInDb.Description = taskDto.Description;
+            taskInDb.Completed = taskDto.Completed;
+
+            var updated = await _taskRepository.UpdateTaskAsync(taskInDb);
+            if (!updated)
+            {
+                return StatusCode(500, "Task couldnt update");
+            }
+            //Console.WriteLine("Task user: ", taskDto.User);
+
+            return Ok(taskInDb);
         }
     }
 }
