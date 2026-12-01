@@ -23,7 +23,12 @@ namespace ToDoListAppAPI
             var audience = jwtSettings["Audience"];
 
             builder.Services.AddDbContext<AppDbContext>(options =>
-                options.UseSqlServer(builder.Configuration.GetConnectionString("DatabaseConnection")));
+                options.UseSqlServer(
+                    builder.Configuration.GetConnectionString("DatabaseConnection"),
+                    sqlOptions => {
+                        sqlOptions.EnableRetryOnFailure();
+                        sqlOptions.CommandTimeout(60);
+                    }));
 
             builder.Services.AddIdentity<User, IdentityRole>()
             .AddEntityFrameworkStores<AppDbContext>();
@@ -80,9 +85,9 @@ namespace ToDoListAppAPI
                 });
             builder.Services.AddCors(options =>
             {
-                options.AddPolicy("AllowAll", builder =>
+                options.AddPolicy("AllowFrontend", builder =>
                 {
-                    builder.AllowAnyOrigin()
+                    builder.WithOrigins("https://to-do-list-app-angular-frontend.vercel.app")
                     .AllowAnyMethod()
                     .AllowAnyHeader();
                 });
@@ -99,12 +104,13 @@ namespace ToDoListAppAPI
                 app.UseSwaggerUI();
             }
             app.UseHttpsRedirection();
-
-            app.UseCors("AllowAll");
+            app.UseExceptionHandler("/error");
+            app.UseCors("AllowFrontend");
             app.UseAuthentication();
             app.UseAuthorization();
             app.MapControllers();
             app.MapGet("/", () => "Hello World!");
+            app.Map("/error", () => Results.Problem("Something went wrong"));
             app.MapGet("/ping-db", async (AppDbContext dbContext) =>
             {
                 try
