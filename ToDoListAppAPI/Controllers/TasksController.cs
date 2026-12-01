@@ -78,7 +78,14 @@ namespace ToDoListAppAPI.Controllers
         [Authorize]
         public async Task<ActionResult> DeleteTaskById(int id)
         {
-            var result = await _taskRepository.DeleteTaskAsync(id);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized("User ID not found in token");
+            }
+
+            // 404 for both a missing task and another user's task, so ids of others' tasks are not revealed
+            var result = await _taskRepository.DeleteTaskAsync(id, userId);
             return result ? Ok(new { message = "Task deleted" }) : NotFound();
         }
 

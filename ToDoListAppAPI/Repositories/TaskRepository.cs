@@ -21,19 +21,18 @@ namespace ToDoListAppAPI.Repositories
             return task;
         }
 
-        public async Task<bool> DeleteTaskAsync(int id)
+        public async Task<bool> DeleteTaskAsync(int id, string userId)
         {
-            var taskInDb = await _context.Tasks.FindAsync(id);
+            // Only the owner's task matches, so another user's task looks the same as a missing one
+            var taskInDb = await _context.Tasks.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
 
             if (taskInDb == null)
             {
-                throw new KeyNotFoundException($"Task with ID: {id} not found");
+                return false;
             }
 
             _context.Tasks.Remove(taskInDb);
             return await _context.SaveChangesAsync() > 0;
-
-
         }
 
         public async Task<Models.Task?> GetByIdAsync(int id, string userId)
