@@ -68,10 +68,14 @@ jobs:
           scm=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query "enabledHostNames[?contains(@,'.scm.')]|[0]" -o tsv)
           token=$(az account get-access-token --query accessToken -o tsv)
           auth=(-H "Authorization: Bearer $token")
-          curl -sSf "${auth[@]}" -H "If-Match: *" -X PUT --data-binary @efbundle.exe "https://$scm/api/vfs/data/migr/efbundle.exe" -o /dev/null
-          body=$(jq -n '{command: "efbundle.exe --connection \"%SQLAZURECONNSTR_DatabaseConnection%\"", dir: "C:\home\data\migr"}')
+          bundle_url="https://$scm/api/vfs/data/migr/efbundle.exe"
+          # Never leave the bundle on the server, even if a step fails
+          trap 'curl -s "${auth[@]}" -H "If-Match: *" -X DELETE "$bundle_url" -o /dev/null || true' EXIT
+          curl -sSf "${auth[@]}" -H "If-Match: *" -X PUT --data-binary @efbundle.exe "$bundle_url" -o /dev/null
+          dir='C:\home\data\migr'
+          command='efbundle.exe --connection "%SQLAZURECONNSTR_DatabaseConnection%"'
+          body=$(jq -n --arg command "$command" --arg dir "$dir" '{command: $command, dir: $dir}')
           result=$(curl -sSf "${auth[@]}" -H "Content-Type: application/json" --max-time 600 -d "$body" "https://$scm/api/command")
-          curl -s "${auth[@]}" -H "If-Match: *" -X DELETE "https://$scm/api/vfs/data/migr/efbundle.exe" -o /dev/null || true
           # Print only the migration lines, never connection details
           echo "$result" | jq -r '.Output' | grep -E "Applying migration|No migrations were applied|Done\." || true
           exit_code=$(echo "$result" | jq -r '.ExitCode')
