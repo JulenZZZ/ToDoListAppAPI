@@ -16,6 +16,8 @@ namespace ToDoListAppAPI.Models
         [MaxLength(400)]
         public string Description { get; set; }
         public bool Completed { get; set; } = false;
+        /// <summary>Optional deadline (a calendar date, no time zone).</summary>
+        public DateOnly? DueDate { get; set; }
         public string? UserId { get; set; }
 
         [JsonIgnore]

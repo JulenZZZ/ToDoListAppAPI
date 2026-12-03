@@ -130,6 +130,7 @@ namespace ToDoListAppAPI.Controllers
             taskInDb.Title = taskDto.Title;
             taskInDb.Description = taskDto.Description;
             taskInDb.Completed = taskDto.Completed;
+            taskInDb.DueDate = taskDto.DueDate;
 
             var updated = await _taskRepository.UpdateTaskAsync(taskInDb);
             if (!updated)

@@ -59,9 +59,12 @@ namespace ToDoListAppAPI.Repositories
                 existingTask.Title = task.Title;
                 existingTask.Description = task.Description;
                 existingTask.Completed = task.Completed;
+                existingTask.DueDate = task.DueDate;
                 existingTask.UserId = task.UserId;
 
-                return await _context.SaveChangesAsync() > 0;
+                // Saving a task without changes writes no rows, and that is still a success
+                await _context.SaveChangesAsync();
+                return true;
             }
             catch(Exception e)
             {
