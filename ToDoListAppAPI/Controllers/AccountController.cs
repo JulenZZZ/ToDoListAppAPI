@@ -61,6 +61,11 @@ namespace ToDoListAppAPI.Controllers
                 return Unauthorized();
             }
 
+            if (user.DemoExpiresAt != null)
+            {
+                return DemoOnly();
+            }
+
             var result = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
             if (!result.Succeeded)
             {
@@ -80,6 +85,10 @@ namespace ToDoListAppAPI.Controllers
             if (user == null)
             {
                 return Unauthorized();
+            }
+            if (user.DemoExpiresAt != null)
+            {
+                return DemoOnly();
             }
             if (user.EmailConfirmed)
             {
@@ -130,7 +139,7 @@ namespace ToDoListAppAPI.Controllers
             {
                 return Unauthorized();
             }
-            if (!await _userManager.CheckPasswordAsync(user, model.Password))
+            if (user.DemoExpiresAt == null && !await _userManager.CheckPasswordAsync(user, model.Password))
             {
                 return BadRequest(new[] { new { code = "PasswordMismatch", description = "Incorrect password." } });
             }
@@ -148,9 +157,12 @@ namespace ToDoListAppAPI.Controllers
             return NoContent();
         }
 
+        /// <summary>Demo accounts have no password anyone knows and no real email.</summary>
+        private ObjectResult DemoOnly() => StatusCode(StatusCodes.Status403Forbidden, new { code = "demo_account" });
+
         private async Task<User?> CurrentUserAsync() =>
             await _userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "");
 
-        private static UserInfoDto Info(User user) => new(user.Name, user.Email ?? "", user.EmailConfirmed);
+        private static UserInfoDto Info(User user) => UserInfoDto.From(user);
     }
 }

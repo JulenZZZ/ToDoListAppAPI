@@ -1,9 +1,19 @@
 using System.ComponentModel.DataAnnotations;
+using ToDoListAppAPI.Models;
 
 namespace ToDoListAppAPI.Models.Auth
 {
     /// <summary>What the frontend needs to know about the signed-in user.</summary>
-    public record UserInfoDto(string Name, string Email, bool EmailConfirmed);
+    public record UserInfoDto(string Name, string Email, bool EmailConfirmed, bool IsDemo = false)
+    {
+        public static UserInfoDto From(User user) => new(user.Name, user.Email ?? "", user.EmailConfirmed, user.DemoExpiresAt != null);
+    }
+
+    public class DemoDto
+    {
+        /// <summary>Language of the sample tasks: en, es or pl.</summary>
+        public string? Language { get; set; }
+    }
 
     public record ServerFeaturesDto(bool Email);
 
@@ -54,7 +64,7 @@ namespace ToDoListAppAPI.Models.Auth
 
     public class DeleteAccountDto
     {
-        [Required]
+        /// <summary>Required for real accounts; demo accounts have no password anyone knows.</summary>
         public string Password { get; set; } = "";
     }
 

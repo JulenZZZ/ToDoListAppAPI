@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using ToDoListAppAPI.Data;
 using ToDoListAppAPI.Models.Auth;
 
 namespace ToDoListAppAPI.Tests;
@@ -179,6 +181,65 @@ public class AccountSecurityTests : IClassFixture<ApiFactory>
         Assert.True((await browser.GetFromJsonAsync<UserInfoDto>("/api/auth/me"))!.EmailConfirmed);
         var again = await browser.PostAsJsonAsync("/api/account/verification-email", new { language = "en" });
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+}
+
+public class DemoAccountTests : IClassFixture<ApiFactory>
+{
+    private readonly ApiFactory _api;
+
+    public DemoAccountTests(ApiFactory api) => _api = api;
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_demo_gets_its_own_account_with_sample_tasks_in_its_language()
+    {
+        var browser = _api.NewBrowser();
+
+        var response = await browser.PostAsJsonAsync("/api/auth/demo", new { language = "es" });
+
+        response.EnsureSuccessStatusCode();
+        var user = await response.Content.ReadFromJsonAsync<UserInfoDto>();
+        Assert.True(user!.IsDemo);
+        var tasks = await browser.GetFromJsonAsync<List<JsonElement>>("/api/tasks/user");
+        Assert.Equal(5, tasks!.Count);
+        Assert.Equal("Renovar el pasaporte", tasks[0].GetProperty("title").GetString());
+
+        // Two visitors never share a demo
+        var other = await _api.NewBrowser().PostAsJsonAsync("/api/auth/demo", new { });
+        Assert.NotEqual(user.Email, (await other.Content.ReadFromJsonAsync<UserInfoDto>())!.Email);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task A_demo_cannot_set_a_password_but_can_be_deleted_without_one()
+    {
+        var browser = _api.NewBrowser();
+        (await browser.PostAsJsonAsync("/api/auth/demo", new { })).EnsureSuccessStatusCode();
+
+        var change = await browser.PutAsJsonAsync("/api/account/password", new { currentPassword = "x", newPassword = "Better456!" });
+        var delete = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/account") { Content = JsonContent.Create(new { password = "" }) });
+
+        Assert.Equal(HttpStatusCode.Forbidden, change.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task Expired_demos_are_removed_with_their_tasks()
+    {
+        var old = _api.NewBrowser();
+        var oldUser = await (await old.PostAsJsonAsync("/api/auth/demo", new { })).Content.ReadFromJsonAsync<UserInfoDto>();
+        using (var scope = _api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Single(u => u.Email == oldUser!.Email).DemoExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        }
+
+        (await _api.NewBrowser().PostAsJsonAsync("/api/auth/demo", new { })).EnsureSuccessStatusCode();
+
+        using var check = _api.Services.CreateScope();
+        var context = check.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(context.Users.Any(u => u.Email == oldUser!.Email));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await old.PostAsync("/api/auth/refresh", null)).StatusCode);
     }
 }
 

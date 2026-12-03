@@ -18,14 +18,17 @@ namespace ToDoListAppAPI.Controllers
         private readonly SessionService _sessions;
         private readonly IEmailService _email;
         private readonly ILogger<AuthController> _logger;
+        private readonly DemoService _demo;
 
         public AuthController(
             UserManager<User> userManager,
             SignInManager<User> signInManager,
             SessionService sessions,
             IEmailService email,
-            ILogger<AuthController> logger)
+            ILogger<AuthController> logger,
+            DemoService demo)
         {
+            _demo = demo;
             _userManager = userManager;
             _signInManager = signInManager;
             _sessions = sessions;
@@ -75,6 +78,16 @@ namespace ToDoListAppAPI.Controllers
                 return Unauthorized(new { code = "invalid_credentials" });
             }
 
+            await _sessions.SignInAsync(user, Response);
+            return Info(user);
+        }
+
+        /// <summary>Signs in to a new demo account with sample tasks, deleted after a day.</summary>
+        [HttpPost("demo")]
+        [EnableRateLimiting(RateLimits.Auth)]
+        public async Task<ActionResult<UserInfoDto>> Demo([FromBody] DemoDto? model)
+        {
+            var user = await _demo.CreateAsync(model?.Language);
             await _sessions.SignInAsync(user, Response);
             return Info(user);
         }
@@ -189,6 +202,6 @@ namespace ToDoListAppAPI.Controllers
             }
         }
 
-        private static UserInfoDto Info(User user) => new(user.Name, user.Email ?? "", user.EmailConfirmed);
+        private static UserInfoDto Info(User user) => UserInfoDto.From(user);
     }
 }

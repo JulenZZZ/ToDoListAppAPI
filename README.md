@@ -25,6 +25,7 @@ Task endpoints only ever see the caller's own tasks: another user's task answers
 | `GET` | `/api/auth/features` | `{ email }`: whether the server can send emails. |
 | `POST` | `/api/auth/register` | Creates an account (`name`, `email`, `password`, optional `language`), signs in and sends the verification email. Identity errors come back as a list of `{ code, description }`. |
 | `POST` | `/api/auth/login` | Signs in and returns `{ name, email, emailConfirmed }`. `401 invalid_credentials`, or `429 locked_out` after 5 wrong passwords. |
+| `POST` | `/api/auth/demo` | Signs in to a new demo account of its own (optional `language`: `en`, `es`, `pl`) with sample tasks. Demo accounts cannot set a password or verify an email, can be deleted without a password, and are removed 24 hours later. |
 | `POST` | `/api/auth/refresh` | Swaps the refresh cookie for new cookies. A used or expired one answers `401`. |
 | `POST` | `/api/auth/logout` | Revokes this session and clears the cookies. |
 | `GET` | `/api/auth/me` | The signed-in user. |
@@ -35,7 +36,7 @@ Task endpoints only ever see the caller's own tasks: another user's task answers
 | `PUT` | `/api/account/password` | `currentPassword`, `newPassword`. Ends the other sessions. |
 | `POST` | `/api/account/verification-email` | Sends the verification email again. |
 | `GET` | `/api/account/export` | Everything stored about the user, as `todolistapp-data.json`. |
-| `DELETE` | `/api/account` | Deletes the account, its tasks and sessions. Needs `{ password }`. |
+| `DELETE` | `/api/account` | Deletes the account, its tasks and sessions. Needs `{ password }` (not for demo accounts). |
 | `GET` | `/api/tasks/user` | The user's tasks, in their own order (new tasks first). |
 | `GET` | `/api/tasks/{id}` | One task. |
 | `POST` | `/api/tasks` | Creates a task (`title`, `description`, optional `dueDate`). It starts pending and goes first in the order. |

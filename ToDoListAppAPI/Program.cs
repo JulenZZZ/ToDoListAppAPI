@@ -77,6 +77,7 @@ namespace ToDoListAppAPI
             });
             builder.Services.AddSingleton(TimeProvider.System);
             builder.Services.AddScoped<SessionService>();
+            builder.Services.AddScoped<DemoService>();
             builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
             builder.Services.AddHttpClient<IEmailService, ResendEmailService>();
             builder.Services.AddAppRateLimits(builder.Configuration);
