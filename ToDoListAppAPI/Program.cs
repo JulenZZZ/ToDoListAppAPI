@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+ï»¿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -7,6 +7,7 @@ using System.Text;
 using ToDoListAppAPI.Data;
 using ToDoListAppAPI.Models;
 using ToDoListAppAPI.Repositories;
+using ToDoListAppAPI.Services;
 
 namespace ToDoListAppAPI
 {
@@ -30,8 +31,18 @@ namespace ToDoListAppAPI
                         sqlOptions.CommandTimeout(60);
                     }));
 
-            builder.Services.AddIdentity<User, IdentityRole>()
-            .AddEntityFrameworkStores<AppDbContext>();
+            builder.Services.AddIdentity<User, IdentityRole>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                // Five wrong passwords lock the account for five minutes
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+                options.Lockout.AllowedForNewUsers = true;
+            })
+            .AddEntityFrameworkStores<AppDbContext>()
+            .AddDefaultTokenProviders();
+            // Reset and verification links stay valid for three hours
+            builder.Services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(3));
 
             builder.Services.AddAuthentication(options =>
             {
@@ -48,9 +59,27 @@ namespace ToDoListAppAPI
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = issuer,
                     ValidAudience = audience,
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey!)),
+                    ClockSkew = TimeSpan.FromSeconds(30)
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    // The web sends the token in an HttpOnly cookie; an Authorization header still works for tools
+                    OnMessageReceived = context =>
+                    {
+                        if (string.IsNullOrEmpty(context.Request.Headers.Authorization))
+                        {
+                            context.Token = context.Request.Cookies[SessionService.AccessCookie];
+                        }
+                        return System.Threading.Tasks.Task.CompletedTask;
+                    }
                 };
             });
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddScoped<SessionService>();
+            builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+            builder.Services.AddHttpClient<IEmailService, ResendEmailService>();
+            builder.Services.AddAppRateLimits(builder.Configuration);
             builder.Services.AddAuthorization();
             builder.Services.AddControllers();
             builder.Services.AddEndpointsApiExplorer();
@@ -65,7 +94,7 @@ namespace ToDoListAppAPI
                     Scheme = "Bearer",
                     BearerFormat = "JWT",
                     In = ParameterLocation.Header,
-                    Description = "Introduce el token JWT en este formato: Bearer {token}"
+                    Description = "Paste the JWT as: Bearer {token}"
                 });
 
                 options.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -106,24 +135,23 @@ namespace ToDoListAppAPI
             app.UseHttpsRedirection();
             app.UseExceptionHandler("/error");
             app.UseCors("AllowFrontend");
+            // Answers are personal: no proxy or browser may keep a copy
+            app.Use(async (context, next) =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                await next();
+            });
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
             app.MapControllers();
             app.MapGet("/", () => "Hello World!");
             app.Map("/error", () => Results.Problem("Something went wrong"));
             app.MapGet("/ping-db", async (AppDbContext dbContext) =>
-            {
-                try
-                {
-                    await dbContext.Database.OpenConnectionAsync();
-                    await dbContext.Database.CloseConnectionAsync();
-                    return Results.Ok("Conexión con la base de datos exitosa.");
-                }
-                catch (Exception ex)
-                {
-                    return Results.Problem("Error al conectar con la base de datos: " + ex.Message);
-                }
-            });
+                // Says only whether the database answers; error details stay in the server log
+                await dbContext.Database.CanConnectAsync()
+                    ? Results.Ok("Database connection OK.")
+                    : Results.Problem("The database is not reachable."));
 
 
             app.Run();

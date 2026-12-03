@@ -1,82 +1,194 @@
-﻿using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
-using ToDoListAppAPI.Models;
 using System.Security.Claims;
-using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using ToDoListAppAPI.Models;
 using ToDoListAppAPI.Models.Auth;
-using Microsoft.IdentityModel.Tokens;
-using System.IdentityModel.Tokens.Jwt;
+using ToDoListAppAPI.Services;
 
 namespace ToDoListAppAPI.Controllers
 {
-    [Route("api/[Controller]")]
+    [Route("api/[controller]")]
     [ApiController]
-    public class AuthController: ControllerBase
+    public class AuthController : ControllerBase
     {
         private readonly UserManager<User> _userManager;
-        private readonly IConfiguration _configuration;
+        private readonly SignInManager<User> _signInManager;
+        private readonly SessionService _sessions;
+        private readonly IEmailService _email;
+        private readonly ILogger<AuthController> _logger;
 
-        public AuthController(UserManager<User> userManager, IConfiguration configuration)
+        public AuthController(
+            UserManager<User> userManager,
+            SignInManager<User> signInManager,
+            SessionService sessions,
+            IEmailService email,
+            ILogger<AuthController> logger)
         {
             _userManager = userManager;
-            _configuration = configuration;
+            _signInManager = signInManager;
+            _sessions = sessions;
+            _email = email;
+            _logger = logger;
         }
 
-        [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] RegisterDto model)
-        {
-            var user = new User
-            {
-                UserName = model.Email,
-                Email = model.Email,
-                Name = model.Name
-            };
+        /// <summary>What this server can do, so the web can hide options that are not available.</summary>
+        [HttpGet("features")]
+        public ServerFeaturesDto Features() => new(_email.Enabled);
 
+        /// <summary>Creates the account and signs the user in.</summary>
+        [HttpPost("register")]
+        [EnableRateLimiting(RateLimits.Auth)]
+        public async Task<ActionResult<UserInfoDto>> Register([FromBody] RegisterDto model)
+        {
+            var user = new User { UserName = model.Email, Email = model.Email, Name = model.Name.Trim() };
             var result = await _userManager.CreateAsync(user, model.Password);
             if (!result.Succeeded)
             {
                 return BadRequest(result.Errors);
             }
 
-            return Ok(new { message = "User registered correctly." });
+            await SendVerificationAsync(user, model.Language);
+            await _sessions.SignInAsync(user, Response);
+            return Info(user);
         }
 
         [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginDto model)
+        [EnableRateLimiting(RateLimits.Auth)]
+        public async Task<ActionResult<UserInfoDto>> Login([FromBody] LoginDto model)
         {
             var user = await _userManager.FindByEmailAsync(model.Email);
-            if (user == null || !await _userManager.CheckPasswordAsync(user, model.Password))
+            if (user == null)
             {
-                return Unauthorized("Invalid credentials.");
+                return Unauthorized(new { code = "invalid_credentials" });
             }
 
-            var token = GenerateJwtToken(user);
-            return Ok(new { token });
-        }
-
-        private string GenerateJwtToken(User user)
-        {
-            var jwtSettings = _configuration.GetSection("Jwt");
-            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings["Key"]));
-            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-            var claims = new[]
+            // Five wrong passwords lock the account for a few minutes
+            var result = await _signInManager.CheckPasswordSignInAsync(user, model.Password, lockoutOnFailure: true);
+            if (result.IsLockedOut)
             {
-                new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-                new Claim(JwtRegisteredClaimNames.Email, user.Email),
-                new Claim("name", user.Name ?? ""),
-                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-            };
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { code = "locked_out" });
+            }
+            if (!result.Succeeded)
+            {
+                return Unauthorized(new { code = "invalid_credentials" });
+            }
 
-            var token = new JwtSecurityToken(
-                issuer: jwtSettings["Issuer"],
-                audience: jwtSettings["Audience"],
-                claims: claims,
-                expires: DateTime.UtcNow.AddHours(1),
-                signingCredentials: creds
-            );
-
-            return new JwtSecurityTokenHandler().WriteToken(token);
+            await _sessions.SignInAsync(user, Response);
+            return Info(user);
         }
+
+        /// <summary>Renews the session with the refresh cookie. 401 when it is missing, used or expired.</summary>
+        [HttpPost("refresh")]
+        [EnableRateLimiting(RateLimits.Refresh)]
+        public async Task<ActionResult<UserInfoDto>> Refresh()
+        {
+            var user = await _sessions.RefreshAsync(Request.Cookies[SessionService.RefreshCookie], Response);
+            if (user == null)
+            {
+                _sessions.ClearCookies(Response);
+                return Unauthorized();
+            }
+            return Info(user);
+        }
+
+        [HttpPost("logout")]
+        public async Task<IActionResult> Logout()
+        {
+            await _sessions.SignOutAsync(Request.Cookies[SessionService.RefreshCookie], Response);
+            return NoContent();
+        }
+
+        [HttpGet("me")]
+        [Authorize]
+        public async Task<ActionResult<UserInfoDto>> Me()
+        {
+            var user = await _userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "");
+            return user == null ? Unauthorized() : Info(user);
+        }
+
+        /// <summary>Emails a reset link. Always answers the same, so it does not reveal which emails have accounts.</summary>
+        [HttpPost("forgot-password")]
+        [EnableRateLimiting(RateLimits.Auth)]
+        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto model)
+        {
+            if (!_email.Enabled)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { code = "email_disabled" });
+            }
+
+            var user = await _userManager.FindByEmailAsync(model.Email);
+            if (user != null)
+            {
+                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                try
+                {
+                    await _email.SendPasswordResetAsync(user.Email!, user.Name, user.Id, token, model.Language);
+                }
+                catch (Exception e)
+                {
+                    _logger.LogWarning(e, "Password reset email failed");
+                }
+            }
+            return Accepted();
+        }
+
+        [HttpPost("reset-password")]
+        [EnableRateLimiting(RateLimits.Auth)]
+        public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto model)
+        {
+            var user = await _userManager.FindByIdAsync(model.UserId);
+            if (user == null)
+            {
+                return BadRequest(new[] { new { code = "InvalidToken", description = "Invalid token." } });
+            }
+
+            var result = await _userManager.ResetPasswordAsync(user, model.Token, model.NewPassword);
+            if (!result.Succeeded)
+            {
+                return BadRequest(result.Errors);
+            }
+
+            // Whoever had the old password loses access, and a lockout no longer applies
+            await _userManager.SetLockoutEndDateAsync(user, null);
+            await _userManager.ResetAccessFailedCountAsync(user);
+            await _sessions.RevokeAllAsync(user.Id);
+            return NoContent();
+        }
+
+        [HttpPost("confirm-email")]
+        [EnableRateLimiting(RateLimits.Auth)]
+        public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailDto model)
+        {
+            var user = await _userManager.FindByIdAsync(model.UserId);
+            if (user == null)
+            {
+                return BadRequest(new[] { new { code = "InvalidToken", description = "Invalid token." } });
+            }
+
+            var result = await _userManager.ConfirmEmailAsync(user, model.Token);
+            return result.Succeeded ? NoContent() : BadRequest(result.Errors);
+        }
+
+        private async System.Threading.Tasks.Task SendVerificationAsync(User user, string? language)
+        {
+            if (!_email.Enabled)
+            {
+                return;
+            }
+            try
+            {
+                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+                await _email.SendVerificationAsync(user.Email!, user.Name, user.Id, token, language);
+            }
+            catch (Exception e)
+            {
+                // The account works without it; the user can ask for the email again from the profile
+                _logger.LogWarning(e, "Verification email failed");
+            }
+        }
+
+        private static UserInfoDto Info(User user) => new(user.Name, user.Email ?? "", user.EmailConfirmed);
     }
 }

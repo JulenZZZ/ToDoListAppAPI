@@ -4,7 +4,7 @@ namespace ToDoListAppAPI.Models.Auth
 {
     public class RegisterDto
     {
-        [Required]
+        [Required, MaxLength(50)]
         public string Name { get; set; }
 
         [Required, EmailAddress]
@@ -12,5 +12,8 @@ namespace ToDoListAppAPI.Models.Auth
 
         [Required, MinLength(6)]
         public string Password { get; set; }
+
+        /// <summary>Language of the welcome email: en, es or pl.</summary>
+        public string? Language { get; set; }
     }
 }

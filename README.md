@@ -8,18 +8,34 @@ REST API behind [ToDoListApp](https://to-do-list-app-angular-frontend.vercel.app
 
 - ASP.NET Core 9 Web API
 - Entity Framework Core 9 with SQL Server (Azure SQL in production)
-- ASP.NET Core Identity for accounts, JWT bearer tokens for sessions (1 hour)
+- ASP.NET Core Identity for accounts; sessions in HttpOnly cookies: a 15-minute JWT and a 14-day refresh token that changes on every use
+- Login lockout (5 wrong passwords, 5 minutes) and per-address rate limits on the auth endpoints
+- Email (verification, password reset) through [Resend](https://resend.com), optional
 - xUnit tests with the EF Core in-memory provider
 - Azure App Service, deployed by GitHub Actions
 
 ## Endpoints
 
-All task endpoints need an `Authorization: Bearer <token>` header and only ever see the caller's own tasks: another user's task answers `404`, as if it did not exist.
+The web calls the API through its own origin (Vercel forwards `/api`), so the session cookies are first-party, `Secure`, `HttpOnly` and `SameSite=Strict`: `todo_access` (the JWT, sent to `/api`) and `todo_refresh` (sent only to `/api/auth`). An `Authorization: Bearer <token>` header is still accepted for tools. Every answer has `Cache-Control: no-store`.
+
+Task endpoints only ever see the caller's own tasks: another user's task answers `404`, as if it did not exist.
 
 | Method | Route | What it does |
 |---|---|---|
-| `POST` | `/api/auth/register` | Creates an account (`name`, `email`, `password`). Identity errors come back as a list of `{ code, description }`. |
-| `POST` | `/api/auth/login` | Returns `{ token }` for a valid email and password, `401` otherwise. |
+| `GET` | `/api/auth/features` | `{ email }`: whether the server can send emails. |
+| `POST` | `/api/auth/register` | Creates an account (`name`, `email`, `password`, optional `language`), signs in and sends the verification email. Identity errors come back as a list of `{ code, description }`. |
+| `POST` | `/api/auth/login` | Signs in and returns `{ name, email, emailConfirmed }`. `401 invalid_credentials`, or `429 locked_out` after 5 wrong passwords. |
+| `POST` | `/api/auth/refresh` | Swaps the refresh cookie for new cookies. A used or expired one answers `401`. |
+| `POST` | `/api/auth/logout` | Revokes this session and clears the cookies. |
+| `GET` | `/api/auth/me` | The signed-in user. |
+| `POST` | `/api/auth/forgot-password` | Emails a reset link (valid 3 hours). Always `202`, so it does not reveal which emails have accounts; `503` without email. |
+| `POST` | `/api/auth/reset-password` | `userId`, `token`, `newPassword`. Unlocks the account and ends every session. |
+| `POST` | `/api/auth/confirm-email` | `userId`, `token` from the verification link. |
+| `PUT` | `/api/account/name` | Changes the name. |
+| `PUT` | `/api/account/password` | `currentPassword`, `newPassword`. Ends the other sessions. |
+| `POST` | `/api/account/verification-email` | Sends the verification email again. |
+| `GET` | `/api/account/export` | Everything stored about the user, as `todolistapp-data.json`. |
+| `DELETE` | `/api/account` | Deletes the account, its tasks and sessions. Needs `{ password }`. |
 | `GET` | `/api/tasks/user` | The user's tasks, in their own order (new tasks first). |
 | `GET` | `/api/tasks/{id}` | One task. |
 | `POST` | `/api/tasks` | Creates a task (`title`, `description`, optional `dueDate`). It starts pending and goes first in the order. |
@@ -46,6 +62,8 @@ A task looks like this:
 - `dueDate`: a calendar date (`YYYY-MM-DD`, no time zone) or `null`.
 - `position`: set by the API.
 
+Login, register, refresh and the password endpoints are rate limited per visitor address (`RateLimits:AuthPerMinute`, default 10; `RateLimits:RefreshPerMinute`, default 30), and answer `429` when exceeded.
+
 Swagger UI is available at `/swagger` when running in Development.
 
 ## Running it locally
@@ -70,7 +88,7 @@ You need the [.NET 9 SDK](https://dotnet.microsoft.com/download) and a SQL Serve
    dotnet run
    ```
 
-CORS only allows the deployed frontend. To call the API from a local frontend, add its origin to the `AllowFrontend` policy in `Program.cs` while you work.
+Without the `Email:*` settings the API runs with email off. The frontend's `ng serve` forwards `/api` to `https://localhost:7089`, so no CORS change is needed locally.
 
 ## Tests
 
@@ -78,7 +96,7 @@ CORS only allows the deployed frontend. To call the API from a local frontend, a
 dotnet test ToDoListAppAPI.sln
 ```
 
-The tests cover task ownership on delete, due dates, saving an unchanged task and the task order.
+The tests cover task ownership on delete, due dates, saving an unchanged task and the task order, and, running the whole API in memory, the session cookies, refresh-token rotation, lockout, rate limits, password change and reset, email verification, export and account deletion.
 
 ## Database changes
 
@@ -109,6 +127,7 @@ The App Service holds the settings; none are in the repository:
 
 - Connection string `DatabaseConnection` (type SQLAzure)
 - App settings `Jwt__Key`, `Jwt__Issuer` and `Jwt__Audience`
+- For email (optional): `Email__ResendApiKey` and `Email__From` (an address on a domain verified in Resend, e.g. `ToDoListApp <no-reply@your-domain>`); `Email__AppUrl` if the web is not at the default address
 - `ASPNETCORE_ENVIRONMENT` set to `Production`
 
 ## License
