@@ -1,0 +1,97 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_VERSION: 9.0.x
+  AZURE_RESOURCE_GROUP: suscripctiongroup
+  AZURE_WEBAPP_NAME: todoappapi
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: dotnet restore ToDoListAppAPI.sln
+      - run: dotnet build ToDoListAppAPI.sln --no-restore -c Release
+      - run: dotnet test ToDoListAppAPI.sln --no-build -c Release --logger "console;verbosity=normal"
+
+  deploy:
+    name: Migrate database and deploy to Azure
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write # sign in to Azure with OIDC, no stored password
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish the API
+        run: |
+          dotnet publish ToDoListAppAPI/ToDoListAppAPI.csproj -c Release -o publish
+          # The server reads its settings from App Service, never from these files
+          rm -f publish/appsettings.Development.json publish/appsettings.Production.json
+
+      - name: Build the migration bundle
+        run: |
+          dotnet tool install --global dotnet-ef --version 9.0.4
+          dotnet ef migrations bundle --project ToDoListAppAPI -r win-x86 --self-contained --force -o efbundle.exe
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Azure SQL only accepts connections from Azure, so the migrations run inside the App Service,
+      # with the connection string it already holds.
+      - name: Apply database migrations
+        run: |
+          set -euo pipefail
+          scm=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query "enabledHostNames[?contains(@,'.scm.')]|[0]" -o tsv)
+          token=$(az account get-access-token --query accessToken -o tsv)
+          auth=(-H "Authorization: Bearer $token")
+          curl -sSf "${auth[@]}" -H "If-Match: *" -X PUT --data-binary @efbundle.exe "https://$scm/api/vfs/data/migr/efbundle.exe" -o /dev/null
+          body=$(jq -n '{command: "efbundle.exe --connection \"%SQLAZURECONNSTR_DatabaseConnection%\"", dir: "C:\home\data\migr"}')
+          result=$(curl -sSf "${auth[@]}" -H "Content-Type: application/json" --max-time 600 -d "$body" "https://$scm/api/command")
+          curl -s "${auth[@]}" -H "If-Match: *" -X DELETE "https://$scm/api/vfs/data/migr/efbundle.exe" -o /dev/null || true
+          # Print only the migration lines, never connection details
+          echo "$result" | jq -r '.Output' | grep -E "Applying migration|No migrations were applied|Done\." || true
+          exit_code=$(echo "$result" | jq -r '.ExitCode')
+          if [ "$exit_code" != "0" ]; then
+            echo "::error::Migrations failed with exit code $exit_code"
+            exit 1
+          fi
+
+      - name: Deploy to App Service
+        run: |
+          (cd publish && zip -qr ../api.zip .)
+          az webapp deploy -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --src-path api.zip --type zip --clean true
+
+      - name: Check the API answers
+        run: |
+          host=$(az webapp show -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query defaultHostName -o tsv)
+          for i in $(seq 1 10); do
+            status=$(curl -s -o /dev/null -w "%{http_code}" "https://$host/api/tasks/user")
+            [ "$status" = "401" ] && echo "API is up (401 without a token, as expected)" && exit 0
+            sleep 10
+          done
+          echo "::error::The API answered $status instead of 401"
+          exit 1

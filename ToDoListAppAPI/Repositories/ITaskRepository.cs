@@ -8,5 +8,7 @@
         Task<bool> DeleteTaskAsync(int id, string userId);
         Task<bool> UpdateTaskAsync(Models.Task task);
         Task<IEnumerable<Models.Task>> GetTasksByUserIdAsync(string? userId);
+        /// <summary>Saves the user's order: each listed task gets its index as position. Ids of other users are ignored.</summary>
+        System.Threading.Tasks.Task ReorderAsync(string userId, IReadOnlyList<int> taskIds);
     }
 }

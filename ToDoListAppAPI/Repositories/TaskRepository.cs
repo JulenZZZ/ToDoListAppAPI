@@ -15,6 +15,9 @@ namespace ToDoListAppAPI.Repositories
 
         public async Task<Models.Task> AddTaskAsyc(Models.Task task)
         {
+            // A new task goes first in the user's order
+            var first = await _context.Tasks.Where(t => t.UserId == task.UserId).MinAsync(t => (int?)t.Position);
+            task.Position = (first ?? 0) - 1;
             await _context.Tasks.AddAsync(task);
             await _context.SaveChangesAsync();
 
@@ -42,8 +45,24 @@ namespace ToDoListAppAPI.Repositories
 
         public async Task<IEnumerable<Models.Task>> GetTasksByUserIdAsync(string? userId)
         {
+            // The user's order; among equal positions, newest first
             return await _context.Tasks.Where(t => t.UserId == userId)
-            .ToListAsync();
+                .OrderBy(t => t.Position)
+                .ThenByDescending(t => t.Id)
+                .ToListAsync();
+        }
+
+        public async System.Threading.Tasks.Task ReorderAsync(string userId, IReadOnlyList<int> taskIds)
+        {
+            var positions = taskIds.Distinct().Select((id, index) => (id, index)).ToDictionary(p => p.id, p => p.index);
+            var tasks = await _context.Tasks
+                .Where(t => t.UserId == userId && positions.Keys.Contains(t.Id))
+                .ToListAsync();
+            foreach (var task in tasks)
+            {
+                task.Position = positions[task.Id];
+            }
+            await _context.SaveChangesAsync();
         }
 
         public async Task<bool> UpdateTaskAsync(Models.Task task)

@@ -18,6 +18,8 @@ namespace ToDoListAppAPI.Models
         public bool Completed { get; set; } = false;
         /// <summary>Optional deadline (a calendar date, no time zone).</summary>
         public DateOnly? DueDate { get; set; }
+        /// <summary>Place in the user's own order: lower comes first. Set by the API, not by clients.</summary>
+        public int Position { get; set; }
         public string? UserId { get; set; }
 
         [JsonIgnore]

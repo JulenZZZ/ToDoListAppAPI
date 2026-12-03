@@ -89,6 +89,25 @@ namespace ToDoListAppAPI.Controllers
             return result ? Ok(new { message = "Task deleted" }) : NotFound();
         }
 
+        /// <summary>Saves the order of the user's tasks: the body lists their ids, first to last.</summary>
+        [HttpPut("order")]
+        [Authorize]
+        public async Task<ActionResult> ReorderTasks([FromBody] List<int> taskIds)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized("User ID not found in token");
+            }
+            if (taskIds == null || taskIds.Count > 1000)
+            {
+                return BadRequest();
+            }
+
+            await _taskRepository.ReorderAsync(userId, taskIds);
+            return NoContent();
+        }
+
         [HttpPut("{id}")]
         [Authorize]
         public async Task<ActionResult> UpdateTask(int id,[FromBody] UpdateTaskDto taskDto)
