@@ -123,8 +123,8 @@ namespace ToDoListAppAPI
                 });
             });
             builder.Services.AddScoped<ITaskRepository, TaskRepository>();
-            builder.Logging.ClearProviders();
-            builder.Logging.AddConsole();
+            // Default log providers (console included). Not cleared: on App Service a hosting extension adds the
+            // provider that writes to "App Service logs", and clearing would remove it.
             var app = builder.Build();
             
 
