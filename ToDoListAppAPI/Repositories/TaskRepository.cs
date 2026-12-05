@@ -40,7 +40,11 @@ namespace ToDoListAppAPI.Repositories
 
         public async Task<Models.Task?> GetByIdAsync(int id, string userId)
         {
-            return await _context.Tasks.Include(t => t.Labels).FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
+            return await _context.Tasks
+                .Include(t => t.Labels)
+                .Include(t => t.Subtasks)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
         }
 
         public async Task<IEnumerable<Models.Task>> GetTasksByUserIdAsync(string? userId)
@@ -48,6 +52,8 @@ namespace ToDoListAppAPI.Repositories
             // The user's order; among equal positions, newest first
             return await _context.Tasks.Where(t => t.UserId == userId)
                 .Include(t => t.Labels)
+                .Include(t => t.Subtasks)
+                .AsSplitQuery()
                 .OrderBy(t => t.Position)
                 .ThenByDescending(t => t.Id)
                 .ToListAsync();
@@ -65,6 +71,8 @@ namespace ToDoListAppAPI.Repositories
             }
             await _context.SaveChangesAsync();
         }
+
+        public System.Threading.Tasks.Task SaveChangesAsync() => _context.SaveChangesAsync();
 
         public async Task<List<Models.Label>?> FindLabelsAsync(string userId, IEnumerable<int> labelIds)
         {

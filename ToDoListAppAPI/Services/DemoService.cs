@@ -47,6 +47,7 @@ namespace ToDoListAppAPI.Services
             var position = 0;
             foreach (var (title, description, dueInDays, completed, priority, label) in texts.Tasks)
             {
+                var checklist = position == DemoTexts.ChecklistTask ? texts.Checklist : [];
                 _context.Tasks.Add(new TaskItem
                 {
                     Title = title,
@@ -55,6 +56,7 @@ namespace ToDoListAppAPI.Services
                     Completed = completed,
                     Priority = priority,
                     Labels = [labels[label]],
+                    Subtasks = checklist.Select((item, index) => new Subtask { Title = item.Title, Completed = item.Done, Position = index }).ToList(),
                     Position = position++,
                     UserId = user.Id
                 });
@@ -80,12 +82,19 @@ namespace ToDoListAppAPI.Services
         }
     }
 
-    /// <summary>Sample data in the visitor's language. Each task names its label by its index in Labels.</summary>
+    /// <summary>
+    /// Sample data in the visitor's language. Each task names its label by its index in Labels;
+    /// the checklist belongs to the task at <see cref="ChecklistTask"/>.
+    /// </summary>
     internal record DemoTexts(
         string Name,
         (string Name, string Color)[] Labels,
-        (string Title, string Description, int? DueInDays, bool Completed, TaskPriority Priority, int Label)[] Tasks)
+        (string Title, string Description, int? DueInDays, bool Completed, TaskPriority Priority, int Label)[] Tasks,
+        (string Title, bool Done)[] Checklist)
     {
+        /// <summary>The presentation.</summary>
+        public const int ChecklistTask = 2;
+
         private const TaskPriority None = TaskPriority.None, Low = TaskPriority.Low, Medium = TaskPriority.Medium, High = TaskPriority.High;
 
         public static DemoTexts For(string? language) => language switch
@@ -96,21 +105,21 @@ namespace ToDoListAppAPI.Services
                 ("Preparar la presentación", "Diapositivas del jueves", 3, false, Medium, 1),
                 ("Llamar a la abuela", "", null, false, None, 0),
                 ("Pagar el alquiler", "", null, true, High, 0)
-            ]),
+            ], [("Escribir el guion", true), ("Hacer las diapositivas", false), ("Ensayar", false)]),
             "pl" => new("Demo", [("Osobiste", "green"), ("Praca", "blue"), ("Sprawy", "orange")], [
                 ("Odnowić paszport", "Umówić wizytę w urzędzie", -1, false, High, 2),
                 ("Kupić owoce", "Jabłka, banany i pomarańcze", 0, false, Low, 2),
                 ("Przygotować prezentację", "Slajdy na czwartek", 3, false, Medium, 1),
                 ("Zadzwonić do babci", "", null, false, None, 0),
                 ("Zapłacić czynsz", "", null, true, High, 0)
-            ]),
+            ], [("Napisać scenariusz", true), ("Zrobić slajdy", false), ("Przećwiczyć", false)]),
             _ => new("Demo", [("Personal", "green"), ("Work", "blue"), ("Errands", "orange")], [
                 ("Renew passport", "Book an appointment at the office", -1, false, High, 2),
                 ("Buy fruit", "Apples, bananas and oranges", 0, false, Low, 2),
                 ("Prepare the presentation", "Slides for Thursday", 3, false, Medium, 1),
                 ("Call grandma", "", null, false, None, 0),
                 ("Pay rent", "", null, true, High, 0)
-            ])
+            ], [("Write the outline", true), ("Make the slides", false), ("Rehearse", false)])
         };
     }
 }

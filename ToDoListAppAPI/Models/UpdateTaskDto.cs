@@ -24,5 +24,12 @@ namespace ToDoListAppAPI.Models
         /// <summary>The task's labels, replacing the ones it has. Left out (null), they stay as they are.</summary>
         [MaxLength(CreateTaskDto.MaxLabels)]
         public List<int>? LabelIds { get; set; }
+
+        /// <summary>
+        /// The whole checklist, first to last: items without an id are added, items left out are removed.
+        /// Left out (null), the checklist stays as it is.
+        /// </summary>
+        [MaxLength(Subtask.MaxPerTask)]
+        public List<SubtaskInput>? Subtasks { get; set; }
     }
 }

@@ -236,6 +236,35 @@ namespace ToDoListAppAPI.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
+            modelBuilder.Entity("ToDoListAppAPI.Models.Subtask", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Completed")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TaskId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("Subtasks");
+                });
+
             modelBuilder.Entity("ToDoListAppAPI.Models.Task", b =>
                 {
                     b.Property<int>("Id")
@@ -433,6 +462,17 @@ namespace ToDoListAppAPI.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ToDoListAppAPI.Models.Subtask", b =>
+                {
+                    b.HasOne("ToDoListAppAPI.Models.Task", "Task")
+                        .WithMany("Subtasks")
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Task");
+                });
+
             modelBuilder.Entity("ToDoListAppAPI.Models.Task", b =>
                 {
                     b.HasOne("ToDoListAppAPI.Models.User", "User")
@@ -440,6 +480,11 @@ namespace ToDoListAppAPI.Migrations
                         .HasForeignKey("UserId");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ToDoListAppAPI.Models.Task", b =>
+                {
+                    b.Navigation("Subtasks");
                 });
 #pragma warning restore 612, 618
         }

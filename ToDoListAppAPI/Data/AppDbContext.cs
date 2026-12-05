@@ -16,6 +16,7 @@ namespace ToDoListAppAPI.Data
         public DbSet<Models.Task> Tasks { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<Label> Labels { get; set; }
+        public DbSet<Subtask> Subtasks { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -38,6 +39,10 @@ namespace ToDoListAppAPI.Data
                 label.HasOne<User>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
                 label.HasMany(l => l.Tasks).WithMany(t => t.Labels).UsingEntity(join => join.ToTable("TaskLabels"));
             });
+
+            // Deleting a task deletes its checklist
+            builder.Entity<Subtask>()
+                .HasOne(s => s.Task).WithMany(t => t.Subtasks).HasForeignKey(s => s.TaskId).OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

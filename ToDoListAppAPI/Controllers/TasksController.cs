@@ -66,6 +66,9 @@ namespace ToDoListAppAPI.Controllers
                 DueDate = taskDto.DueDate,
                 Priority = taskDto.Priority,
                 Labels = labels,
+                Subtasks = taskDto.Subtasks
+                    .Select((item, index) => new Subtask { Title = item.Title.Trim(), Completed = item.Completed, Position = index })
+                    .ToList(),
                 Completed = false,
                 UserId = userId
             };
@@ -122,6 +125,11 @@ namespace ToDoListAppAPI.Controllers
                 return NotFound();
             }
 
+            if (taskDto.Subtasks != null && !ReplaceChecklist(taskInDb, taskDto.Subtasks))
+            {
+                return BadRequest(new { code = "unknown_subtask" });
+            }
+
             if (taskDto.LabelIds != null)
             {
                 var labels = await _taskRepository.FindLabelsAsync(userId, taskDto.LabelIds);
@@ -146,6 +154,56 @@ namespace ToDoListAppAPI.Controllers
             }
 
             return Ok(TaskDto.From(taskInDb));
+        }
+
+        /// <summary>Ticks or unticks one item of the user's task, without sending the whole task.</summary>
+        [HttpPut("{taskId}/subtasks/{subtaskId}")]
+        public async Task<ActionResult<SubtaskDto>> SetSubtaskState(int taskId, int subtaskId, [FromBody] SubtaskStateDto state)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized("User ID not found in token");
+            }
+
+            var task = await _taskRepository.GetByIdAsync(taskId, userId);
+            var subtask = task?.Subtasks.FirstOrDefault(s => s.Id == subtaskId);
+            if (subtask == null)
+            {
+                return NotFound();
+            }
+
+            subtask.Completed = state.Completed;
+            await _taskRepository.SaveChangesAsync();
+            return Ok(SubtaskDto.From(subtask));
+        }
+
+        /// <summary>
+        /// Makes the task's checklist match the list sent: keeps and updates the items it names by id,
+        /// adds the ones without an id and removes the rest. False if an id is not one of the task's items.
+        /// </summary>
+        private static bool ReplaceChecklist(Models.Task task, IReadOnlyList<SubtaskInput> items)
+        {
+            var current = task.Subtasks.ToDictionary(s => s.Id);
+            if (items.Any(item => item.Id is int id && !current.ContainsKey(id)))
+            {
+                return false;
+            }
+
+            var kept = items.Where(item => item.Id != null).Select(item => item.Id!.Value).ToHashSet();
+            task.Subtasks.RemoveAll(s => !kept.Contains(s.Id));
+            foreach (var (item, index) in items.Select((item, index) => (item, index)))
+            {
+                var subtask = item.Id is int id ? current[id] : new Subtask();
+                subtask.Title = item.Title.Trim();
+                subtask.Completed = item.Completed;
+                subtask.Position = index;
+                if (item.Id == null)
+                {
+                    task.Subtasks.Add(subtask);
+                }
+            }
+            return true;
         }
 
         /// <summary>A label id that does not exist or belongs to someone else.</summary>

@@ -117,6 +117,8 @@ namespace ToDoListAppAPI.Controllers
             var stored = await _context.Tasks
                 .Where(t => t.UserId == user.Id)
                 .Include(t => t.Labels)
+                .Include(t => t.Subtasks)
+                .AsSplitQuery()
                 .OrderBy(t => t.Position).ThenByDescending(t => t.Id)
                 .ToListAsync();
             var tasks = stored.Select(t => new
@@ -126,7 +128,8 @@ namespace ToDoListAppAPI.Controllers
                 t.Completed,
                 t.DueDate,
                 Priority = t.Priority.ToString().ToLowerInvariant(),
-                Labels = t.Labels.Select(l => l.Name).Order().ToList()
+                Labels = t.Labels.Select(l => l.Name).Order().ToList(),
+                Checklist = t.Subtasks.OrderBy(s => s.Position).ThenBy(s => s.Id).Select(s => new { s.Title, s.Completed }).ToList()
             });
             var labels = await _context.Labels
                 .Where(l => l.UserId == user.Id)

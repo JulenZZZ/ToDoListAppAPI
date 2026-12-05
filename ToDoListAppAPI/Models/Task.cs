@@ -31,5 +31,10 @@ namespace ToDoListAppAPI.Models
         [JsonIgnore]
         [ValidateNever]
         public List<Label> Labels { get; set; } = [];
+
+        /// <summary>The task's checklist, in no particular order: sort by Position.</summary>
+        [JsonIgnore]
+        [ValidateNever]
+        public List<Subtask> Subtasks { get; set; } = [];
     }
 }
