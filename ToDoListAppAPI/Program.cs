@@ -125,8 +125,6 @@ namespace ToDoListAppAPI
             builder.Services.AddScoped<ITaskRepository, TaskRepository>();
             builder.Logging.ClearProviders();
             builder.Logging.AddConsole();
-            // On App Service, writes to the files and log stream that "App Service logs" turns on; does nothing elsewhere
-            builder.Logging.AddAzureWebAppDiagnostics();
             var app = builder.Build();
             
 
