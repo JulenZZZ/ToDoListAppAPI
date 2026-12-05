@@ -12,7 +12,7 @@ namespace ToDoListAppAPI.Services
         public string? From { get; set; }
 
         /// <summary>Where the links in the emails point.</summary>
-        public string AppUrl { get; set; } = "https://to-do-list-app-angular-frontend.vercel.app";
+        public string AppUrl { get; set; } = "https://www.todolistapp.dev";
 
         public bool Enabled => !string.IsNullOrWhiteSpace(ResendApiKey) && !string.IsNullOrWhiteSpace(From);
     }

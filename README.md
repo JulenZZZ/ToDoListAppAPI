@@ -2,7 +2,7 @@
 
 [![CI/CD](https://github.com/JulenZZZ/ToDoListAppAPI/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/JulenZZZ/ToDoListAppAPI/actions/workflows/ci-cd.yml)
 
-REST API behind [ToDoListApp](https://to-do-list-app-angular-frontend.vercel.app), a task manager with due dates, a saved task order and accounts. The Angular frontend lives in [ToDoListAppAngularFrontend](https://github.com/JulenZZZ/ToDoListAppAngularFrontend).
+REST API behind [ToDoListApp](https://www.todolistapp.dev), a task manager with due dates, a saved task order and accounts. The Angular frontend lives in [ToDoListAppAngularFrontend](https://github.com/JulenZZZ/ToDoListAppAngularFrontend).
 
 ## Stack
 

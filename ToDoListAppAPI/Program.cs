@@ -117,7 +117,10 @@ namespace ToDoListAppAPI
             {
                 options.AddPolicy("AllowFrontend", builder =>
                 {
-                    builder.WithOrigins("https://to-do-list-app-angular-frontend.vercel.app")
+                    builder.WithOrigins(
+                        "https://www.todolistapp.dev",
+                        "https://todolistapp.dev",
+                        "https://to-do-list-app-angular-frontend.vercel.app")
                     .AllowAnyMethod()
                     .AllowAnyHeader();
                 });
