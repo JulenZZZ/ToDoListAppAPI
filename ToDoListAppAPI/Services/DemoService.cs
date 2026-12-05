@@ -55,6 +55,7 @@ namespace ToDoListAppAPI.Services
                     DueDate = dueInDays is int days ? today.AddDays(days) : null,
                     Completed = completed,
                     Priority = priority,
+                    Recurrence = position == DemoTexts.WeeklyTask ? TaskRecurrence.Weekly : TaskRecurrence.None,
                     Labels = [labels[label]],
                     Subtasks = checklist.Select((item, index) => new Subtask { Title = item.Title, Completed = item.Done, Position = index }).ToList(),
                     Position = position++,
@@ -84,7 +85,7 @@ namespace ToDoListAppAPI.Services
 
     /// <summary>
     /// Sample data in the visitor's language. Each task names its label by its index in Labels;
-    /// the checklist belongs to the task at <see cref="ChecklistTask"/>.
+    /// the checklist belongs to the task at <see cref="ChecklistTask"/>, and the one at <see cref="WeeklyTask"/> repeats.
     /// </summary>
     internal record DemoTexts(
         string Name,
@@ -94,6 +95,8 @@ namespace ToDoListAppAPI.Services
     {
         /// <summary>The presentation.</summary>
         public const int ChecklistTask = 2;
+        /// <summary>The call to grandma, every week.</summary>
+        public const int WeeklyTask = 3;
 
         private const TaskPriority None = TaskPriority.None, Low = TaskPriority.Low, Medium = TaskPriority.Medium, High = TaskPriority.High;
 
@@ -103,21 +106,21 @@ namespace ToDoListAppAPI.Services
                 ("Renovar el pasaporte", "Pedir cita en la comisaría", -1, false, High, 2),
                 ("Comprar fruta", "Manzanas, plátanos y naranjas", 0, false, Low, 2),
                 ("Preparar la presentación", "Diapositivas del jueves", 3, false, Medium, 1),
-                ("Llamar a la abuela", "", null, false, None, 0),
+                ("Llamar a la abuela", "", 2, false, None, 0),
                 ("Pagar el alquiler", "", null, true, High, 0)
             ], [("Escribir el guion", true), ("Hacer las diapositivas", false), ("Ensayar", false)]),
             "pl" => new("Demo", [("Osobiste", "green"), ("Praca", "blue"), ("Sprawy", "orange")], [
                 ("Odnowić paszport", "Umówić wizytę w urzędzie", -1, false, High, 2),
                 ("Kupić owoce", "Jabłka, banany i pomarańcze", 0, false, Low, 2),
                 ("Przygotować prezentację", "Slajdy na czwartek", 3, false, Medium, 1),
-                ("Zadzwonić do babci", "", null, false, None, 0),
+                ("Zadzwonić do babci", "", 2, false, None, 0),
                 ("Zapłacić czynsz", "", null, true, High, 0)
             ], [("Napisać scenariusz", true), ("Zrobić slajdy", false), ("Przećwiczyć", false)]),
             _ => new("Demo", [("Personal", "green"), ("Work", "blue"), ("Errands", "orange")], [
                 ("Renew passport", "Book an appointment at the office", -1, false, High, 2),
                 ("Buy fruit", "Apples, bananas and oranges", 0, false, Low, 2),
                 ("Prepare the presentation", "Slides for Thursday", 3, false, Medium, 1),
-                ("Call grandma", "", null, false, None, 0),
+                ("Call grandma", "", 2, false, None, 0),
                 ("Pay rent", "", null, true, High, 0)
             ], [("Write the outline", true), ("Make the slides", false), ("Rehearse", false)])
         };

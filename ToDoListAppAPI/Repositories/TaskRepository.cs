@@ -96,6 +96,7 @@ namespace ToDoListAppAPI.Repositories
                 existingTask.Completed = task.Completed;
                 existingTask.DueDate = task.DueDate;
                 existingTask.Priority = task.Priority;
+                existingTask.Recurrence = task.Recurrence;
                 existingTask.UserId = task.UserId;
 
                 // Saving a task without changes writes no rows, and that is still a success

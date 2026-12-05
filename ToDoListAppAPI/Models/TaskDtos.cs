@@ -11,6 +11,7 @@ namespace ToDoListAppAPI.Models
         DateOnly? DueDate,
         int Position,
         TaskPriority Priority,
+        TaskRecurrence Recurrence,
         IReadOnlyList<int> LabelIds,
         IReadOnlyList<SubtaskDto> Subtasks)
     {
@@ -22,6 +23,7 @@ namespace ToDoListAppAPI.Models
             task.DueDate,
             task.Position,
             task.Priority,
+            task.Recurrence,
             task.Labels.Select(l => l.Id).Order().ToList(),
             task.Subtasks.OrderBy(s => s.Position).ThenBy(s => s.Id).Select(SubtaskDto.From).ToList());
     }
@@ -43,6 +45,9 @@ namespace ToDoListAppAPI.Models
 
         [EnumDataType(typeof(TaskPriority))]
         public TaskPriority Priority { get; set; }
+
+        [EnumDataType(typeof(TaskRecurrence))]
+        public TaskRecurrence Recurrence { get; set; }
 
         [MaxLength(MaxLabels)]
         public List<int> LabelIds { get; set; } = [];

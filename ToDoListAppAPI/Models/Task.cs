@@ -21,6 +21,7 @@ namespace ToDoListAppAPI.Models
         /// <summary>Place in the user's own order: lower comes first. Set by the API, not by clients.</summary>
         public int Position { get; set; }
         public TaskPriority Priority { get; set; } = TaskPriority.None;
+        public TaskRecurrence Recurrence { get; set; } = TaskRecurrence.None;
         public string? UserId { get; set; }
 
         [JsonIgnore]

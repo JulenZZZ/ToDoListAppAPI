@@ -12,10 +12,12 @@ namespace ToDoListAppAPI.Controllers
     public class TasksController : Controller
     {
         private readonly ITaskRepository _taskRepository;
+        private readonly TimeProvider _time;
 
-        public TasksController(ITaskRepository taskRepository)
+        public TasksController(ITaskRepository taskRepository, TimeProvider? time = null)
         {
             _taskRepository = taskRepository;
+            _time = time ?? TimeProvider.System;
         }
 
         [HttpGet("user")]
@@ -65,6 +67,7 @@ namespace ToDoListAppAPI.Controllers
                 Description = taskDto.Description,
                 DueDate = taskDto.DueDate,
                 Priority = taskDto.Priority,
+                Recurrence = taskDto.Recurrence,
                 Labels = labels,
                 Subtasks = taskDto.Subtasks
                     .Select((item, index) => new Subtask { Title = item.Title.Trim(), Completed = item.Completed, Position = index })
@@ -141,11 +144,21 @@ namespace ToDoListAppAPI.Controllers
                 taskInDb.Labels.AddRange(labels);
             }
 
+            var completing = taskDto.Completed && !taskInDb.Completed;
             taskInDb.Title = taskDto.Title;
             taskInDb.Description = taskDto.Description;
             taskInDb.Completed = taskDto.Completed;
             taskInDb.DueDate = taskDto.DueDate;
             taskInDb.Priority = taskDto.Priority ?? taskInDb.Priority;
+            taskInDb.Recurrence = taskDto.Recurrence ?? taskInDb.Recurrence;
+
+            // A recurring task is never done for good: it stays pending, on its next date, with its checklist cleared
+            if (completing && taskInDb.Recurrence != TaskRecurrence.None)
+            {
+                taskInDb.Completed = false;
+                taskInDb.DueDate = Recurrences.Next(taskInDb.Recurrence, taskInDb.DueDate, Today(taskDto.Today));
+                taskInDb.Subtasks.ForEach(s => s.Completed = false);
+            }
 
             var updated = await _taskRepository.UpdateTaskAsync(taskInDb);
             if (!updated)
@@ -204,6 +217,13 @@ namespace ToDoListAppAPI.Controllers
                 }
             }
             return true;
+        }
+
+        /// <summary>The user's date if it is within a day of the server's (time zones differ by less), else the server's.</summary>
+        private DateOnly Today(DateOnly? userToday)
+        {
+            var serverToday = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
+            return userToday is DateOnly day && Math.Abs(day.DayNumber - serverToday.DayNumber) <= 1 ? day : serverToday;
         }
 
         /// <summary>A label id that does not exist or belongs to someone else.</summary>

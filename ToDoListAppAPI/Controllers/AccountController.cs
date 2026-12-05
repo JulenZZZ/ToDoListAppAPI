@@ -128,6 +128,7 @@ namespace ToDoListAppAPI.Controllers
                 t.Completed,
                 t.DueDate,
                 Priority = t.Priority.ToString().ToLowerInvariant(),
+                Repeats = t.Recurrence.ToString().ToLowerInvariant(),
                 Labels = t.Labels.Select(l => l.Name).Order().ToList(),
                 Checklist = t.Subtasks.OrderBy(s => s.Position).ThenBy(s => s.Id).Select(s => new { s.Title, s.Completed }).ToList()
             });
