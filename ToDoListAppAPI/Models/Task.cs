@@ -20,11 +20,16 @@ namespace ToDoListAppAPI.Models
         public DateOnly? DueDate { get; set; }
         /// <summary>Place in the user's own order: lower comes first. Set by the API, not by clients.</summary>
         public int Position { get; set; }
+        public TaskPriority Priority { get; set; } = TaskPriority.None;
         public string? UserId { get; set; }
 
         [JsonIgnore]
         [ValidateNever]
         [ForeignKey("UserId")]
         public User? User { get; set; }
+
+        [JsonIgnore]
+        [ValidateNever]
+        public List<Label> Labels { get; set; } = [];
     }
 }

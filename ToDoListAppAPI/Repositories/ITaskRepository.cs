@@ -7,6 +7,8 @@
         /// <summary>Deletes the task only if it belongs to the user. False when not found or not theirs.</summary>
         Task<bool> DeleteTaskAsync(int id, string userId);
         Task<bool> UpdateTaskAsync(Models.Task task);
+        /// <summary>The user's labels with these ids, or null if any is missing or belongs to someone else.</summary>
+        Task<List<Models.Label>?> FindLabelsAsync(string userId, IEnumerable<int> labelIds);
         Task<IEnumerable<Models.Task>> GetTasksByUserIdAsync(string? userId);
         /// <summary>Saves the user's order: each listed task gets its index as position. Ids of other users are ignored.</summary>
         System.Threading.Tasks.Task ReorderAsync(string userId, IReadOnlyList<int> taskIds);

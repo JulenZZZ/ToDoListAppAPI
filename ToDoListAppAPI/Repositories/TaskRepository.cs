@@ -40,13 +40,14 @@ namespace ToDoListAppAPI.Repositories
 
         public async Task<Models.Task?> GetByIdAsync(int id, string userId)
         {
-            return await _context.Tasks.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
+            return await _context.Tasks.Include(t => t.Labels).FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
         }
 
         public async Task<IEnumerable<Models.Task>> GetTasksByUserIdAsync(string? userId)
         {
             // The user's order; among equal positions, newest first
             return await _context.Tasks.Where(t => t.UserId == userId)
+                .Include(t => t.Labels)
                 .OrderBy(t => t.Position)
                 .ThenByDescending(t => t.Id)
                 .ToListAsync();
@@ -65,6 +66,13 @@ namespace ToDoListAppAPI.Repositories
             await _context.SaveChangesAsync();
         }
 
+        public async Task<List<Models.Label>?> FindLabelsAsync(string userId, IEnumerable<int> labelIds)
+        {
+            var ids = labelIds.Distinct().ToList();
+            var labels = await _context.Labels.Where(l => l.UserId == userId && ids.Contains(l.Id)).ToListAsync();
+            return labels.Count == ids.Count ? labels : null;
+        }
+
         public async Task<bool> UpdateTaskAsync(Models.Task task)
         {
             try { 
@@ -79,6 +87,7 @@ namespace ToDoListAppAPI.Repositories
                 existingTask.Description = task.Description;
                 existingTask.Completed = task.Completed;
                 existingTask.DueDate = task.DueDate;
+                existingTask.Priority = task.Priority;
                 existingTask.UserId = task.UserId;
 
                 // Saving a task without changes writes no rows, and that is still a success

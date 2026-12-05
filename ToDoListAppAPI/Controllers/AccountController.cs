@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -114,15 +114,30 @@ namespace ToDoListAppAPI.Controllers
                 return Unauthorized();
             }
 
-            var tasks = await _context.Tasks
+            var stored = await _context.Tasks
                 .Where(t => t.UserId == user.Id)
+                .Include(t => t.Labels)
                 .OrderBy(t => t.Position).ThenByDescending(t => t.Id)
-                .Select(t => new { t.Title, t.Description, t.Completed, t.DueDate })
+                .ToListAsync();
+            var tasks = stored.Select(t => new
+            {
+                t.Title,
+                t.Description,
+                t.Completed,
+                t.DueDate,
+                Priority = t.Priority.ToString().ToLowerInvariant(),
+                Labels = t.Labels.Select(l => l.Name).Order().ToList()
+            });
+            var labels = await _context.Labels
+                .Where(l => l.UserId == user.Id)
+                .OrderBy(l => l.Name)
+                .Select(l => new { l.Name, l.Color })
                 .ToListAsync();
             var data = new
             {
                 exportedAt = DateTime.UtcNow,
                 account = new { user.Name, user.Email, user.EmailConfirmed },
+                labels,
                 tasks
             };
             var json = JsonSerializer.SerializeToUtf8Bytes(data, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
@@ -145,6 +160,7 @@ namespace ToDoListAppAPI.Controllers
             }
 
             _context.Tasks.RemoveRange(_context.Tasks.Where(t => t.UserId == user.Id));
+            _context.Labels.RemoveRange(_context.Labels.Where(l => l.UserId == user.Id));
             _context.RefreshTokens.RemoveRange(_context.RefreshTokens.Where(t => t.UserId == user.Id));
             await _context.SaveChangesAsync();
             var result = await _userManager.DeleteAsync(user);

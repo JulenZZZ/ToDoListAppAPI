@@ -15,6 +15,7 @@ namespace ToDoListAppAPI.Data
         
         public DbSet<Models.Task> Tasks { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
+        public DbSet<Label> Labels { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -27,6 +28,15 @@ namespace ToDoListAppAPI.Data
                 token.HasIndex(t => t.UserId);
                 // Deleting an account deletes its sessions
                 token.HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<Label>(label =>
+            {
+                // Names are unique per user (the database collation ignores case)
+                label.HasIndex(l => new { l.UserId, l.Name }).IsUnique();
+                // Deleting an account deletes its labels, and with them their links to tasks
+                label.HasOne<User>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
+                label.HasMany(l => l.Tasks).WithMany(t => t.Labels).UsingEntity(join => join.ToTable("TaskLabels"));
             });
         }
     }

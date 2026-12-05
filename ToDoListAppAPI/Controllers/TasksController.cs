@@ -1,14 +1,12 @@
 ﻿using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using ToDoListAppAPI.Models;
 using ToDoListAppAPI.Repositories;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
 namespace ToDoListAppAPI.Controllers
 {
-    [Microsoft.AspNetCore.Mvc.Route("api/[Controller]")]
+    [Route("api/[Controller]")]
     [ApiController]
     [Authorize]
     public class TasksController : Controller
@@ -21,61 +19,62 @@ namespace ToDoListAppAPI.Controllers
         }
 
         [HttpGet("user")]
-        [Authorize]
-        public async Task<IActionResult> GetUserTasks()
+        public async Task<ActionResult<IEnumerable<TaskDto>>> GetUserTasks()
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
             if (string.IsNullOrEmpty(userId))
             {
                 return Unauthorized("Cannot obtain user from token");
             }
 
             var tasks = await _taskRepository.GetTasksByUserIdAsync(userId);
-            return Ok(tasks);
+            return Ok(tasks.Select(TaskDto.From));
         }
 
         [HttpGet("{id}")]
-        [Authorize]
-        public async Task<IActionResult> GetTaskById(int id)
+        public async Task<ActionResult<TaskDto>> GetTaskById(int id)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            var TaskById = await _taskRepository.GetByIdAsync(id,userId);
-            if (TaskById == null)
-            {
-                return NotFound();
-            }
-
-            return Ok(TaskById);
-
-        }
-        [HttpPost]
-        [Authorize]
-        public async Task<ActionResult<Models.Task>> InsertTask(Models.Task task)
-        {
-            if (ModelState.IsValid == false)
-            {
-                return BadRequest();
-            }
-
-            //asing UserId to task
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
             if (string.IsNullOrEmpty(userId))
             {
                 return Unauthorized("User ID not found in token");
             }
-            task.Completed = false;
-            task.UserId = userId;
 
+            var task = await _taskRepository.GetByIdAsync(id, userId);
+            return task == null ? NotFound() : Ok(TaskDto.From(task));
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<TaskDto>> InsertTask([FromBody] CreateTaskDto taskDto)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized("User ID not found in token");
+            }
+
+            var labels = await _taskRepository.FindLabelsAsync(userId, taskDto.LabelIds);
+            if (labels == null)
+            {
+                return UnknownLabel();
+            }
+
+            var task = new Models.Task
+            {
+                Title = taskDto.Title,
+                Description = taskDto.Description,
+                DueDate = taskDto.DueDate,
+                Priority = taskDto.Priority,
+                Labels = labels,
+                Completed = false,
+                UserId = userId
+            };
             await _taskRepository.AddTaskAsyc(task);
 
-            return CreatedAtAction(nameof(GetTaskById), new { id = task.Id }, task);
-
-
+            return CreatedAtAction(nameof(GetTaskById), new { id = task.Id }, TaskDto.From(task));
         }
+
         [HttpDelete("{id}")]
-        [Authorize]
         public async Task<ActionResult> DeleteTaskById(int id)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -91,7 +90,6 @@ namespace ToDoListAppAPI.Controllers
 
         /// <summary>Saves the order of the user's tasks: the body lists their ids, first to last.</summary>
         [HttpPut("order")]
-        [Authorize]
         public async Task<ActionResult> ReorderTasks([FromBody] List<int> taskIds)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -109,56 +107,48 @@ namespace ToDoListAppAPI.Controllers
         }
 
         [HttpPut("{id}")]
-        [Authorize]
-        public async Task<ActionResult> UpdateTask(int id,[FromBody] UpdateTaskDto taskDto)
+        public async Task<ActionResult<TaskDto>> UpdateTask(int id, [FromBody] UpdateTaskDto taskDto)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            Console.WriteLine($"ID recibido: {id}");
-            Console.WriteLine($"UserId autenticado: {userId}");
-
-            var taskInDb = await _taskRepository.GetByIdAsync(id,userId);
-            /*if (id != taskInDb.Id)
+            if (string.IsNullOrEmpty(userId))
             {
-                return BadRequest("ID mismatch");
-
+                return Unauthorized("User ID not found in token");
             }
 
-            if (ModelState.IsValid == false)
-            {
-                return BadRequest();
-            }*/
-            
-            
-
+            // Only the owner's task is found, so another user's task gives 404 too
+            var taskInDb = await _taskRepository.GetByIdAsync(id, userId);
             if (taskInDb == null)
             {
-                Console.WriteLine("Tarea no encontrada");   
                 return NotFound();
             }
-            Console.WriteLine($"Tarea encontrada: {taskInDb.Title} - UserId: {taskInDb.UserId}");
 
-
-            if (taskInDb.UserId != userId)
+            if (taskDto.LabelIds != null)
             {
-                return Forbid("You cannot updated others tasks");
+                var labels = await _taskRepository.FindLabelsAsync(userId, taskDto.LabelIds);
+                if (labels == null)
+                {
+                    return UnknownLabel();
+                }
+                taskInDb.Labels.Clear();
+                taskInDb.Labels.AddRange(labels);
             }
 
-            //task.UserId = userId;
-
-            // Map fields from DTO
             taskInDb.Title = taskDto.Title;
             taskInDb.Description = taskDto.Description;
             taskInDb.Completed = taskDto.Completed;
             taskInDb.DueDate = taskDto.DueDate;
+            taskInDb.Priority = taskDto.Priority ?? taskInDb.Priority;
 
             var updated = await _taskRepository.UpdateTaskAsync(taskInDb);
             if (!updated)
             {
                 return StatusCode(500, "Task couldnt update");
             }
-            //Console.WriteLine("Task user: ", taskDto.User);
 
-            return Ok(taskInDb);
+            return Ok(TaskDto.From(taskInDb));
         }
+
+        /// <summary>A label id that does not exist or belongs to someone else.</summary>
+        private BadRequestObjectResult UnknownLabel() => BadRequest(new { code = "unknown_label" });
     }
 }

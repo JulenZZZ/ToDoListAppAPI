@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -62,14 +62,14 @@ public class UpdateTaskTests
         var result = await ControllerFor(context, Owner).UpdateTask(
             task.Id, new UpdateTaskDto { Title = "Pay rent", Description = "", DueDate = new DateOnly(2026, 12, 5) });
 
-        Assert.IsType<OkObjectResult>(result);
+        Assert.IsType<OkObjectResult>(result.Result);
     }
 
     [Fact]
     public async System.Threading.Tasks.Task New_task_keeps_its_due_date()
     {
         await using var context = NewContext();
-        var task = new TaskItem { Title = "Dentist", Description = "", DueDate = new DateOnly(2026, 12, 10) };
+        var task = new CreateTaskDto { Title = "Dentist", Description = "", DueDate = new DateOnly(2026, 12, 10) };
 
         var result = await ControllerFor(context, Owner).InsertTask(task);
 
