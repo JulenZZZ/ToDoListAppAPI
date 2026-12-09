@@ -2,7 +2,7 @@
 
 [![CI/CD](https://github.com/JulenZZZ/ToDoListAppAPI/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/JulenZZZ/ToDoListAppAPI/actions/workflows/ci-cd.yml)
 
-REST API behind [ToDoListApp](https://www.todolistapp.dev), a task manager with due dates, a saved task order and accounts. The Angular frontend lives in [ToDoListAppAngularFrontend](https://github.com/JulenZZZ/ToDoListAppAngularFrontend).
+REST API behind [ToDoListApp](https://www.todolistapp.dev), a task manager with due dates, priorities, labels, subtasks, repeating tasks, statistics and accounts. The Angular frontend lives in [ToDoListAppAngularFrontend](https://github.com/JulenZZZ/ToDoListAppAngularFrontend).
 
 ## Stack
 
@@ -35,14 +35,20 @@ Task endpoints only ever see the caller's own tasks: another user's task answers
 | `PUT` | `/api/account/name` | Changes the name. |
 | `PUT` | `/api/account/password` | `currentPassword`, `newPassword`. Ends the other sessions. |
 | `POST` | `/api/account/verification-email` | Sends the verification email again. |
-| `GET` | `/api/account/export` | Everything stored about the user, as `todolistapp-data.json`. |
-| `DELETE` | `/api/account` | Deletes the account, its tasks and sessions. Needs `{ password }` (not for demo accounts). |
+| `GET` | `/api/account/export` | Everything stored about the user (account, labels, tasks with their checklists, completion history), as `todolistapp-data.json`. |
+| `DELETE` | `/api/account` | Deletes the account, its tasks, labels, history and sessions. Needs `{ password }` (not for demo accounts). |
 | `GET` | `/api/tasks/user` | The user's tasks, in their own order (new tasks first). |
 | `GET` | `/api/tasks/{id}` | One task. |
-| `POST` | `/api/tasks` | Creates a task (`title`, `description`, optional `dueDate`). It starts pending and goes first in the order. |
-| `PUT` | `/api/tasks/{id}` | Updates `title`, `description`, `completed` and `dueDate`. |
+| `POST` | `/api/tasks` | Creates a task (`title`, `description`, optional `dueDate`, `priority`, `recurrence`, `labelIds`, `subtasks`). It starts pending and goes first in the order. |
+| `PUT` | `/api/tasks/{id}` | Updates `title`, `description`, `completed` and `dueDate`; `priority`, `recurrence`, `labelIds` and `subtasks` change only when sent. See [Completing a task](#completing-a-task). |
+| `PUT` | `/api/tasks/{taskId}/subtasks/{subtaskId}` | `{ completed }`: ticks or unticks one checklist item. |
 | `PUT` | `/api/tasks/order` | Saves the order: the body is the list of task ids, first to last. Ids of other users are ignored. |
-| `DELETE` | `/api/tasks/{id}` | Deletes the task. |
+| `DELETE` | `/api/tasks/{id}` | Deletes the task (its completions stay in the history). |
+| `GET` | `/api/tasks/stats?today=YYYY-MM-DD` | `{ totalCompleted, currentStreak, longestStreak, weeks }`: completions in each of the last 12 weeks (`{ start, count }`, Mondays, this week last) and the streaks of days in a row with something completed. `today` is the user's date. |
+| `GET` | `/api/labels` | The user's labels, `{ id, name, color }`, sorted by name. |
+| `POST` | `/api/labels` | Creates a label: `name` (up to 30 characters, unique per user) and `color` (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` or `gray`). Up to 50 per user. |
+| `PUT` | `/api/labels/{id}` | Renames or recolors a label; its tasks keep it. |
+| `DELETE` | `/api/labels/{id}` | Deletes the label and takes it off its tasks. |
 
 A task looks like this:
 
@@ -54,7 +60,12 @@ A task looks like this:
   "completed": false,
   "dueDate": "2026-12-24",
   "position": 0,
-  "userId": "…"
+  "priority": 3,
+  "recurrence": 0,
+  "labelIds": [7],
+  "subtasks": [
+    { "id": 12, "title": "Book an appointment", "completed": true }
+  ]
 }
 ```
 
@@ -62,6 +73,16 @@ A task looks like this:
 - `description`: may be empty, up to 400 characters.
 - `dueDate`: a calendar date (`YYYY-MM-DD`, no time zone) or `null`.
 - `position`: set by the API.
+- `priority`: `0` none, `1` low, `2` medium, `3` high.
+- `recurrence`: `0` none, `1` daily, `2` weekdays, `3` weekly, `4` monthly, `5` yearly.
+- `labelIds`: up to 10 of the user's own labels; another user's id answers `400 unknown_label`.
+- `subtasks`: up to 50, first to last; titles up to 200 characters. On update the list replaces the checklist: items without an `id` are added, items left out are removed, and an id from another task answers `400 unknown_subtask`.
+
+### Completing a task
+
+Every time a task goes from pending to completed the API records the date (the request's `today`, the user's date, trusted within a day of the server's), which feeds `/api/tasks/stats`. Reopening a task takes that completion back, and saving an already completed task again does not count twice.
+
+A repeating task never stays completed: it stays pending, moves its `dueDate` to the next date after today (weekdays skip Saturday and Sunday, months keep their day), and unticks its subtasks. To undo that, send the previous task back with `undoCompletion: true`, which also takes the completion back.
 
 Login, register, refresh and the password endpoints are rate limited per visitor address (`RateLimits:AuthPerMinute`, default 10; `RateLimits:RefreshPerMinute`, default 30), and answer `429` when exceeded.
 
@@ -97,7 +118,7 @@ Without the `Email:*` settings the API runs with email off. The frontend's `ng s
 dotnet test ToDoListAppAPI.sln
 ```
 
-The tests cover task ownership on delete, due dates, saving an unchanged task and the task order, and, running the whole API in memory, the session cookies, refresh-token rotation, lockout, rate limits, password change and reset, email verification, export and account deletion.
+The tests cover task ownership on delete, due dates, saving an unchanged task, the task order, priorities and labels, subtasks, the dates of repeating tasks, the weekly statistics and streaks, and, running the whole API in memory, the session cookies, refresh-token rotation, lockout, rate limits, password change and reset, email verification, export and account deletion.
 
 ## Database changes
 
