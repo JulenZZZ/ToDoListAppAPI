@@ -17,6 +17,7 @@ namespace ToDoListAppAPI.Data
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<Label> Labels { get; set; }
         public DbSet<Subtask> Subtasks { get; set; }
+        public DbSet<TaskCompletion> TaskCompletions { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -38,6 +39,14 @@ namespace ToDoListAppAPI.Data
                 // Deleting an account deletes its labels, and with them their links to tasks
                 label.HasOne<User>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
                 label.HasMany(l => l.Tasks).WithMany(t => t.Labels).UsingEntity(join => join.ToTable("TaskLabels"));
+            });
+
+            builder.Entity<TaskCompletion>(completion =>
+            {
+                completion.HasIndex(c => new { c.UserId, c.CompletedOn });
+                // Deleting an account deletes its history; deleting a task keeps it, without the task
+                completion.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+                completion.HasOne(c => c.Task).WithMany().HasForeignKey(c => c.TaskId).OnDelete(DeleteBehavior.SetNull);
             });
 
             // Deleting a task deletes its checklist

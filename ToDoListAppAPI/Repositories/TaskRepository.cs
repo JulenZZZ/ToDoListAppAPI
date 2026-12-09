@@ -74,6 +74,23 @@ namespace ToDoListAppAPI.Repositories
 
         public System.Threading.Tasks.Task SaveChangesAsync() => _context.SaveChangesAsync();
 
+        public void AddCompletion(Models.TaskCompletion completion) => _context.TaskCompletions.Add(completion);
+
+        public async System.Threading.Tasks.Task RemoveLastCompletionAsync(int taskId)
+        {
+            var last = await _context.TaskCompletions
+                .Where(c => c.TaskId == taskId)
+                .OrderByDescending(c => c.CompletedAt).ThenByDescending(c => c.Id)
+                .FirstOrDefaultAsync();
+            if (last != null)
+            {
+                _context.TaskCompletions.Remove(last);
+            }
+        }
+
+        public Task<List<DateOnly>> GetCompletionDaysAsync(string userId) =>
+            _context.TaskCompletions.Where(c => c.UserId == userId).Select(c => c.CompletedOn).ToListAsync();
+
         public async Task<List<Models.Label>?> FindLabelsAsync(string userId, IEnumerable<int> labelIds)
         {
             var ids = labelIds.Distinct().ToList();

@@ -62,8 +62,37 @@ namespace ToDoListAppAPI.Services
                     UserId = user.Id
                 });
             }
+            AddHistory(user.Id, today, now);
             await _context.SaveChangesAsync();
             return user;
+        }
+
+        /// <summary>
+        /// Some weeks of past completions, so the statistics have something to show: more on weekdays,
+        /// busier and quieter weeks, and a streak running up to yesterday.
+        /// </summary>
+        private void AddHistory(string userId, DateOnly today, DateTime now)
+        {
+            int[] perWeekday = [2, 2, 1, 2, 1, 1, 0]; // Monday to Sunday
+            double[] weekPace = [1.2, 1.5, 0.6, 1, 0.3, 1.3, 0.8, 0.5]; // last week first
+            const int streak = 12;
+            for (var daysAgo = 1; daysAgo <= weekPace.Length * 7; daysAgo++)
+            {
+                var day = today.AddDays(-daysAgo);
+                var count = (int)Math.Round(perWeekday[((int)day.DayOfWeek + 6) % 7] * weekPace[(daysAgo - 1) / 7]);
+                if (daysAgo <= streak)
+                {
+                    count = Math.Max(1, count);
+                }
+                else if (daysAgo == streak + 1)
+                {
+                    count = 0; // where the streak starts
+                }
+                for (var i = 0; i < count; i++)
+                {
+                    _context.TaskCompletions.Add(new TaskCompletion { UserId = userId, CompletedOn = day, CompletedAt = now.AddDays(-daysAgo) });
+                }
+            }
         }
 
         /// <summary>Removes demo accounts past their day, with their tasks (sessions go with the user).</summary>
@@ -77,6 +106,7 @@ namespace ToDoListAppAPI.Services
             }
             _context.Tasks.RemoveRange(_context.Tasks.Where(t => t.UserId != null && expired.Contains(t.UserId)));
             _context.Labels.RemoveRange(_context.Labels.Where(l => expired.Contains(l.UserId)));
+            _context.TaskCompletions.RemoveRange(_context.TaskCompletions.Where(c => expired.Contains(c.UserId)));
             _context.RefreshTokens.RemoveRange(_context.RefreshTokens.Where(t => expired.Contains(t.UserId)));
             _context.Users.RemoveRange(_context.Users.Where(u => expired.Contains(u.Id)));
             await _context.SaveChangesAsync();

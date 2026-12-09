@@ -308,6 +308,36 @@ namespace ToDoListAppAPI.Migrations
                     b.ToTable("Tasks");
                 });
 
+            modelBuilder.Entity("ToDoListAppAPI.Models.TaskCompletion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("CompletedOn")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("TaskId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.HasIndex("UserId", "CompletedOn");
+
+                    b.ToTable("TaskCompletions");
+                });
+
             modelBuilder.Entity("ToDoListAppAPI.Models.User", b =>
                 {
                     b.Property<string>("Id")
@@ -483,6 +513,22 @@ namespace ToDoListAppAPI.Migrations
                         .HasForeignKey("UserId");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ToDoListAppAPI.Models.TaskCompletion", b =>
+                {
+                    b.HasOne("ToDoListAppAPI.Models.Task", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ToDoListAppAPI.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Task");
                 });
 
             modelBuilder.Entity("ToDoListAppAPI.Models.Task", b =>

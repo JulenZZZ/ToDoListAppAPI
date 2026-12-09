@@ -137,12 +137,18 @@ namespace ToDoListAppAPI.Controllers
                 .OrderBy(l => l.Name)
                 .Select(l => new { l.Name, l.Color })
                 .ToListAsync();
+            var completions = await _context.TaskCompletions
+                .Where(c => c.UserId == user.Id)
+                .OrderBy(c => c.CompletedAt)
+                .Select(c => new { c.CompletedOn, Task = c.Task == null ? null : c.Task.Title })
+                .ToListAsync();
             var data = new
             {
                 exportedAt = DateTime.UtcNow,
                 account = new { user.Name, user.Email, user.EmailConfirmed },
                 labels,
-                tasks
+                tasks,
+                completions
             };
             var json = JsonSerializer.SerializeToUtf8Bytes(data, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
             return File(json, "application/json", "todolistapp-data.json");
@@ -165,6 +171,7 @@ namespace ToDoListAppAPI.Controllers
 
             _context.Tasks.RemoveRange(_context.Tasks.Where(t => t.UserId == user.Id));
             _context.Labels.RemoveRange(_context.Labels.Where(l => l.UserId == user.Id));
+            _context.TaskCompletions.RemoveRange(_context.TaskCompletions.Where(c => c.UserId == user.Id));
             _context.RefreshTokens.RemoveRange(_context.RefreshTokens.Where(t => t.UserId == user.Id));
             await _context.SaveChangesAsync();
             var result = await _userManager.DeleteAsync(user);

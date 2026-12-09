@@ -36,6 +36,12 @@ namespace ToDoListAppAPI.Models
         public DateOnly? Today { get; set; }
 
         /// <summary>
+        /// Undoes the task's last completion, as Undo does for a recurring task (which never stays completed,
+        /// so sending completed = false would not say it). Reopening a completed task undoes it by itself.
+        /// </summary>
+        public bool UndoCompletion { get; set; }
+
+        /// <summary>
         /// The whole checklist, first to last: items without an id are added, items left out are removed.
         /// Left out (null), the checklist stays as it is.
         /// </summary>

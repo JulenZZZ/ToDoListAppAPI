@@ -33,6 +33,21 @@ namespace ToDoListAppAPI.Controllers
             return Ok(tasks.Select(TaskDto.From));
         }
 
+        /// <summary>Completions per week for the last weeks, and streaks of days with something completed.</summary>
+        /// <param name="today">The user's date (see <see cref="UpdateTaskDto.Today"/>).</param>
+        [HttpGet("stats")]
+        public async Task<ActionResult<CompletionStats>> GetStats([FromQuery] DateOnly? today)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized("User ID not found in token");
+            }
+
+            var days = await _taskRepository.GetCompletionDaysAsync(userId);
+            return Ok(CompletionStats.From(days, Today(today)));
+        }
+
         [HttpGet("{id}")]
         public async Task<ActionResult<TaskDto>> GetTaskById(int id)
         {
@@ -145,6 +160,7 @@ namespace ToDoListAppAPI.Controllers
             }
 
             var completing = taskDto.Completed && !taskInDb.Completed;
+            var reopening = !taskDto.Completed && taskInDb.Completed;
             taskInDb.Title = taskDto.Title;
             taskInDb.Description = taskDto.Description;
             taskInDb.Completed = taskDto.Completed;
@@ -152,11 +168,27 @@ namespace ToDoListAppAPI.Controllers
             taskInDb.Priority = taskDto.Priority ?? taskInDb.Priority;
             taskInDb.Recurrence = taskDto.Recurrence ?? taskInDb.Recurrence;
 
+            var today = Today(taskDto.Today);
+            if (completing)
+            {
+                _taskRepository.AddCompletion(new TaskCompletion
+                {
+                    UserId = userId,
+                    TaskId = taskInDb.Id,
+                    CompletedOn = today,
+                    CompletedAt = _time.GetUtcNow().UtcDateTime
+                });
+            }
+            else if (reopening || taskDto.UndoCompletion)
+            {
+                await _taskRepository.RemoveLastCompletionAsync(taskInDb.Id);
+            }
+
             // A recurring task is never done for good: it stays pending, on its next date, with its checklist cleared
             if (completing && taskInDb.Recurrence != TaskRecurrence.None)
             {
                 taskInDb.Completed = false;
-                taskInDb.DueDate = Recurrences.Next(taskInDb.Recurrence, taskInDb.DueDate, Today(taskDto.Today));
+                taskInDb.DueDate = Recurrences.Next(taskInDb.Recurrence, taskInDb.DueDate, today);
                 taskInDb.Subtasks.ForEach(s => s.Completed = false);
             }
 
